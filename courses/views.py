@@ -7,6 +7,8 @@ from rest_framework.permissions import IsAuthenticated,AllowAny
 from .permissions import IsAdmin, IsInstructor, IsStudent
 from .serializers import RegisterSerializer
 from drf_spectacular.utils import extend_schema
+from .serializers import CourseSerializer, EnrollmentSerializer
+from .models import Course, Enrollment
 User = get_user_model()
 
 # ---------------------------
@@ -34,3 +36,46 @@ class RegisterView(APIView):
 
         user = User.objects.create_user(username=username, password=password, role=role)
         return Response({'message': 'User registered successfully'}, status=status.HTTP_201_CREATED)
+
+class CourseView(APIView):
+    permission_classes = [IsAuthenticated, IsInstructor]
+
+    @extend_schema(
+        request=CourseSerializer,  # 👈 this tells Swagger what the input looks like
+        responses={201: CourseSerializer},
+        description="Create a new course (Instructor only)"
+    )
+
+    def post(self, request):
+        serializer = CourseSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(instructor=request.user)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    def get(self, request):
+        courses = Course.objects.all()
+        serializer = CourseSerializer(courses, many=True)
+        return Response(serializer.data)
+    
+class EnrollmentView(APIView):
+    permission_classes = [IsAuthenticated, IsStudent,IsInstructor]
+
+    @extend_schema(
+        request=EnrollmentSerializer,  # 👈 this tells Swagger what the input looks like
+        responses={201: EnrollmentSerializer},
+        description="Enroll in a course (Student only)"
+    )
+
+    def post(self, request):
+        serializer=EnrollmentSerializer(data=request.data)
+        if serializer.is_valid():       
+            serializer.save(student=request.user)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)    
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+
+    def get(self, request):
+        enrollments = Enrollment.objects.filter(student=request.user)
+        serializer = EnrollmentSerializer(enrollments, many=True)
+        return Response(serializer.data)
